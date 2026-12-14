@@ -4,15 +4,18 @@ import { useCase } from '../state/store';
 import { go } from '../state/router';
 import {
   OUT_OF_SCOPE,
+  criticalConditionsFor,
   hasNewHardware,
   isNonStandard,
+  isSelectable,
   latestAcceptance,
-  linePrice as planTotalsLine,
-  planTotals,
+  linePrice,
+  planFees,
   selectedPlan,
 } from '../domain/caseLogic';
-import { AFTERCARE_POLICY, PRICE_DISCLAIMER, PRICE_VERSION, formatNTD } from '../data/pricing';
-import { LEVEL_NAME, LEVEL_TAGLINE, STATUS_LABEL } from '../data/options';
+import { AFTERCARE_POLICY, BUILD_FEE_INCLUDES, FEE_STEPS, PRICE_DISCLAIMER, PRICE_VERSION, formatNTD } from '../data/pricing';
+import { AUTONOMY_LABEL, CHECKPOINT_LABEL, COMFORT_LABEL, IMPROVEMENT_LABEL, LEVEL_NAME, LEVEL_TAGLINE, STATUS_LABEL, TRI_PAIN } from '../data/options';
+import { FeeRows } from '../components/Fees';
 import { DEMO_NOTICE } from '../data/seed';
 import { fmtDate } from '../components/ui';
 
@@ -149,13 +152,27 @@ export function Report({ c }: { c: ServiceCase }) {
               </tr>
             </thead>
             <tbody>
-              <CompareRow label="簡單說" plans={c.plans} chosen={chosen} render={(p) => LEVEL_TAGLINE[p.level]} />
+              <CompareRow label="簡單說" plans={c.plans} chosen={chosen} render={(p) => (isSelectable(p) ? LEVEL_TAGLINE[p.level] : <strong>{p.title}</strong>)} />
+              <CompareRow
+                label="為什麼適合"
+                plans={c.plans}
+                chosen={chosen}
+                render={(p) => (
+                  <ul className="r-small">
+                    {p.fitReasons.map((o) => (
+                      <li key={o}>{o}</li>
+                    ))}
+                  </ul>
+                )}
+              />
               <CompareRow
                 label="要買的設備"
                 plans={c.plans}
                 chosen={chosen}
                 render={(p) =>
-                  hasNewHardware(p) ? (
+                  !isSelectable(p) ? (
+                    <strong>目前不建議更新設備</strong>
+                  ) : hasNewHardware(p) ? (
                     <ul>
                       {p.lines
                         .filter((l) => l.kind === 'hardware')
@@ -191,14 +208,48 @@ export function Report({ c }: { c: ServiceCase }) {
                       .map((o) => (
                         <li key={o}>{o}</li>
                       ))}
-                    {isNonStandard(p) && <li>此方案需由專員確認後才能進行</li>}
+                    {p.pendingChecks.map((o) => (
+                      <li key={o}>待確認：{o}</li>
+                    ))}
+                    {isSelectable(p) && isNonStandard(p) && <li>此方案需由專員確認後才能進行</li>}
                   </ul>
                 )}
               />
-              <CompareRow label="預估費用（模擬）" plans={c.plans} chosen={chosen} render={(p) => <strong className="r-price">{formatNTD(planTotals(p).total)}</strong>} />
+              <CompareRow
+                label="預估總金額（測試價格）"
+                plans={c.plans}
+                chosen={chosen}
+                render={(p) => {
+                  const f = planFees(p);
+                  return f ? (
+                    <>
+                      <strong className="r-price" data-testid={`report-total-${p.level}`}>
+                        {formatNTD(f.total)}
+                      </strong>
+                      <div className="r-small">
+                        含診斷費 {formatNTD(f.diagnosis)}、建置 {formatNTD(f.build)}、折抵 {formatNTD(-f.credit)}、硬體與安裝 {formatNTD(f.hardware + f.install)}
+                      </div>
+                    </>
+                  ) : (
+                    <span className="muted" data-testid={`report-total-${p.level}`}>
+                      不適用（目前不建議）
+                    </span>
+                  );
+                }}
+              />
             </tbody>
           </table>
           <p className="r-note">{PRICE_DISCLAIMER}。方案為顧問依訪談整理之建議，設備相容性與環境條件須到府確認，不保證所有設備都能互相連動。</p>
+          <div className="r-fee-steps" data-testid="report-fee-steps">
+            <h3>收費方式</h3>
+            <ol>
+              {FEE_STEPS.map((f) => (
+                <li key={f.title}>
+                  <strong>{f.title}</strong>：{f.text}
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
       )}
 
@@ -242,12 +293,31 @@ export function Report({ c }: { c: ServiceCase }) {
               </ul>
             </div>
           </div>
+          {c.baseline && (
+            <div className="r-baseline" data-testid="report-baseline">
+              <h3>我們一起確認的改善目標</h3>
+              <ul className="r-checks">
+                {c.baseline.agreedGoals.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+              <p className="r-small">
+                建置前：{c.baseline.painRecords.join('、')}。舒適程度自評「{COMFORT_LABEL[c.baseline.comfortBefore]}」。
+              </p>
+            </div>
+          )}
           {acc && (
-            <p className="r-note">
+            <div className="r-note" data-testid="report-acceptance">
               最近一次驗收（{fmtDate(acc.at)}）：
               <strong>{{ pass: '通過', partial: '部分通過', fail: '未通過' }[acc.overall]}</strong>
-              {acc.overall !== 'pass' && '，我們會調整後再與您確認。'}
-            </p>
+              {acc.overall !== 'pass' && `（${acc.failReasons.join('、')}），我們會調整後再與您確認，驗收通過前不會結案。`}
+              <br />
+              舒適程度（您的自評）：{c.baseline ? COMFORT_LABEL[c.baseline.comfortBefore] : '—'} → {acc.comfortAfter ? COMFORT_LABEL[acc.comfortAfter] : '—'}
+              {acc.improvement && `，改善幅度：${IMPROVEMENT_LABEL[acc.improvement]}`}
+              {acc.autonomy && `；自主操作：${AUTONOMY_LABEL[acc.autonomy]}${acc.aids ? `（${acc.aids}）` : ''}`}
+              <br />
+              <span className="r-small">以上為您的主觀感受與現場觀察，並非環境儀器量測。</span>
+            </div>
           )}
         </section>
       )}
@@ -256,11 +326,25 @@ export function Report({ c }: { c: ServiceCase }) {
         <h2>
           <span className="r-num">{chosen ? 6 : 5}</span>後續服務
         </h2>
-        <ul>
-          <li>{AFTERCARE_POLICY.text}</li>
-          <li>完成後，顧問會主動回訪，了解使用情況；生活需求改變時，可以再一起更新情境。</li>
+        <h3>建置服務包含</h3>
+        <ul data-testid="report-aftercare">
+          {AFTERCARE_POLICY.included.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
           <li>操作方式依您的習慣安排，不需要下載新的手機 App。</li>
         </ul>
+        <h3>另行評估與報價</h3>
+        <ul>
+          <li>{AFTERCARE_POLICY.extra}</li>
+          <li>生活需求改變、需要新增情境時，可以再一起更新情境，依需求另行報價。</li>
+          <li>{AFTERCARE_POLICY.serviceGap}</li>
+        </ul>
+        {c.followUps.length > 0 && (
+          <div className="r-note" data-testid="report-followups">
+            回訪紀錄：
+            {c.followUps.map((f) => `${CHECKPOINT_LABEL[f.checkpoint]}（${f.at}，原困擾${TRI_PAIN[f.painPersists]}）`).join('；')}
+          </div>
+        )}
         <p className="r-contact">
           負責顧問：{c.consultant}・{c.store}
         </p>
@@ -287,8 +371,9 @@ function CompareRow(props: { label: string; plans: Plan[]; chosen?: Plan; render
 }
 
 function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
-  const t = planTotals(p);
   const s = c.selection!;
+  const f = planFees(p)!;
+  const critical = criticalConditionsFor(p);
   return (
     <div data-testid="report-chosen">
       <p className="r-lead">
@@ -305,37 +390,39 @@ function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
           </ul>
         </div>
         <div>
-          <h3>費用明細（模擬價格）</h3>
-          <table className="r-fee">
+          <h3>費用明細（測試價格）</h3>
+          <table className="r-fee" data-testid="report-fee">
             <tbody>
-              {p.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    {l.name} × {l.qty}
-                  </td>
-                  <td>{formatNTD(planTotalsLine(l))}</td>
-                </tr>
-              ))}
-              <tr className="sub">
-                <td>硬體費用</td>
-                <td>{formatNTD(t.hardware)}</td>
-              </tr>
-              <tr className="sub">
-                <td>服務費用</td>
-                <td>{formatNTD(t.service)}</td>
-              </tr>
-              <tr className="sum">
-                <td>合計</td>
-                <td data-testid="report-total">{formatNTD(t.total)}</td>
-              </tr>
+              <FeeRows plan={p} testIdPrefix="report-fee" />
             </tbody>
           </table>
+          {p.lines.length > 0 && (
+            <table className="r-fee r-fee-lines">
+              <tbody>
+                {p.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>
+                      {l.kind === 'hardware' ? '硬體' : '安裝'}：{l.name} × {l.qty}
+                    </td>
+                    <td>{formatNTD(linePrice(l))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="r-small">
+            付款方式：診斷費 {formatNTD(f.diagnosis)} 於生活診斷與規劃時支付；確認方案後，再支付 {formatNTD(f.dueAfterDiagnosis)}
+            （建置服務費扣除折抵後 {formatNTD(f.buildNet)}＋硬體與標準安裝 {formatNTD(f.hardware + f.install)}）。{PRICE_DISCLAIMER}。
+          </p>
         </div>
       </div>
       <div className="r-two">
         <div>
           <h3>服務範圍包含</h3>
           <ul>
+            {BUILD_FEE_INCLUDES.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
             {p.lines.map((l) => (
               <li key={l.id}>{l.name}</li>
             ))}
@@ -350,6 +437,18 @@ function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
           </ul>
         </div>
       </div>
+      {critical.length > 0 && (
+        <div className="r-critical" data-testid="report-critical">
+          <h3>需要專業人員先確認，才會施工的項目</h3>
+          <ul>
+            {critical.map((k) => (
+              <li key={k.id}>
+                {k.text}（{k.category}）
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="r-sign">
         顧客確認：{s.customerSign}（{fmtDate(s.confirmedAt)}）
         {s.specialistApproval && `　專員確認：${s.specialistApproval.approver}`}
@@ -358,4 +457,3 @@ function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
     </div>
   );
 }
-

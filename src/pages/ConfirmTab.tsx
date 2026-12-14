@@ -7,7 +7,8 @@ import {
   confirmSelection,
   hasNewHardware,
   isPlansStale,
-  planTotals,
+  isSelectable,
+  planFees,
   rejectSpecialist,
   reopenSelection,
   canReplan,
@@ -15,7 +16,8 @@ import {
   specialistReasons,
 } from '../domain/caseLogic';
 import { LEVEL_NAME } from '../data/options';
-import { PRICE_DISCLAIMER, formatNTD } from '../data/pricing';
+import { FEE_STEPS, PRICE_DISCLAIMER, formatNTD } from '../data/pricing';
+import { FeeTable } from '../components/Fees';
 import { Field, Notice, fmtDate, toast } from '../components/ui';
 import { store } from '../state/store';
 import { go } from '../state/router';
@@ -42,7 +44,10 @@ export function ConfirmTab({ c }: { c: ServiceCase }) {
 }
 
 function SelectForm({ c }: { c: ServiceCase }) {
-  const [level, setLevel] = useState<Level | null>(levelFromHash());
+  const initial = levelFromHash();
+  const [level, setLevel] = useState<Level | null>(
+    initial && c.plans!.find((p) => p.level === initial && isSelectable(p)) ? initial : null,
+  );
   const [checks, setChecks] = useState<Record<string, boolean>>({});
   const [sign, setSign] = useState('');
   const [err, setErr] = useState('');
@@ -73,23 +78,30 @@ function SelectForm({ c }: { c: ServiceCase }) {
         <p className="muted small">可以選擇不購買新設備的 Level 1。{PRICE_DISCLAIMER}</p>
         <div className="pick-grid" role="radiogroup">
           {c.plans!.map((p) => {
-            const t = planTotals(p);
+            const fees = planFees(p);
             const ns = specialistReasons(p).length > 0;
+            const ok = isSelectable(p);
             return (
               <button
                 key={p.level}
                 role="radio"
                 aria-checked={level === p.level}
-                className={'pick card inner' + (level === p.level ? ' on' : '')}
-                onClick={() => setLevel(p.level)}
+                aria-disabled={!ok}
+                disabled={!ok}
+                className={'pick card inner' + (level === p.level ? ' on' : '') + (ok ? '' : ' na')}
+                onClick={() => ok && setLevel(p.level)}
                 data-testid={`pick-${p.level}`}
               >
                 <span className="pick-level">Level {p.level}｜{LEVEL_NAME[p.level]}</span>
                 <strong>{p.title}</strong>
-                <span className="pick-total">{formatNTD(t.total)}</span>
+                {fees ? (
+                  <span className="pick-total">總計 {formatNTD(fees.total)}</span>
+                ) : (
+                  <span className="pick-total muted">目前不建議・不可選擇</span>
+                )}
                 <span className="pick-badges">
-                  {!hasNewHardware(p) && <span className="badge ok">不需增購設備</span>}
-                  {ns && <span className="badge specialist">需專員確認</span>}
+                  {ok && !hasNewHardware(p) && <span className="badge ok">不需增購設備</span>}
+                  {ok && ns && <span className="badge specialist">需專員確認</span>}
                 </span>
               </button>
             );
@@ -114,6 +126,17 @@ function SelectForm({ c }: { c: ServiceCase }) {
             ))}
           </div>
           <div className="out-scope">
+            <strong>收費方式（測試價格）</strong>
+            <ol className="fee-steps">
+              {FEE_STEPS.map((f) => (
+                <li key={f.title}>
+                  <b>{f.title}</b>：{f.text}
+                </li>
+              ))}
+            </ol>
+            {level && c.plans!.find((p) => p.level === level) && (
+              <FeeTable plan={c.plans!.find((p) => p.level === level)!} testIdPrefix="confirm-fee" />
+            )}
             <strong>本服務不包含</strong>
             <ul>
               {OUT_OF_SCOPE.map((o) => (
@@ -208,7 +231,6 @@ function SpecialistPanel({ c }: { c: ServiceCase }) {
 function ConfirmedSummary({ c }: { c: ServiceCase }) {
   const plan = selectedPlan(c)!;
   const s = c.selection!;
-  const t = planTotals(plan);
   return (
     <div className="tab-body">
       <section className="card section confirmed-box" data-testid="confirmed-summary">
@@ -221,8 +243,8 @@ function ConfirmedSummary({ c }: { c: ServiceCase }) {
             </strong>
           </div>
           <div>
-            <span>合計（模擬）</span>
-            <strong>{formatNTD(t.total)}</strong>
+            <span>費用明細（測試價格）</span>
+            <FeeTable plan={plan} />
           </div>
           <div>
             <span>顧客確認</span>

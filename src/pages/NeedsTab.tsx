@@ -13,6 +13,7 @@ import { canReplan, isPlansStale, needsMissing, nowISO, saveNeeds, uid } from '.
 import { store } from '../state/store';
 import { go } from '../state/router';
 import { linNeeds } from '../data/seed';
+import { SERVICE_FEES, formatNTD } from '../data/pricing';
 
 export function isLocked(c: ServiceCase) {
   return !canReplan(c);
@@ -54,6 +55,12 @@ export function NeedsTab({ c }: { c: ServiceCase }) {
         </Notice>
       )}
 
+      {!locked && (
+        <Notice kind="info" testId="fee-notice">
+          收費說明（測試價格）：初步需求篩選免費；進入生活診斷與規劃後收取診斷費 {formatNTD(SERVICE_FEES.diagnosis)}，顧客確認方案後另收情境建置服務費，診斷費最多可折抵{' '}
+          {formatNTD(SERVICE_FEES.diagnosisCreditCap)}。不需實際收款，原型僅作說明。
+        </Notice>
+      )}
       <fieldset disabled={locked} className="plain">
         <Section step="1" title="想改善的生活目標" done={has('goals')} tip={<Script>「退休後，您最希望在家裡哪段時間過得更舒服？想做些什麼？」</Script>}>
           <ChipGroup options={GOAL_OPTIONS} value={n.goals} onChange={(goals) => set({ goals })} testId="goals" />

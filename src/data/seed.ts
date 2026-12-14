@@ -14,6 +14,8 @@ import {
   startBuild,
   submitAcceptance,
   addFollowUp,
+  defaultBaseline,
+  saveBaseline,
   uid,
 } from '../domain/caseLogic';
 
@@ -129,6 +131,13 @@ function wangCase(): ServiceCase {
   c = generatePlans(c);
   const checks = Object.fromEntries(SCOPE_CHECKS.map((s) => [s.key, true]));
   c = confirmSelection(c, 1, checks, '王先生');
+  c = saveBaseline(c, {
+    ...defaultBaseline(c),
+    situation: '午睡時冷氣直吹，常被吹醒；遙控器字小常按錯。（示範內容）',
+    comfortBefore: 2,
+    agreedGoals: ['午睡時不被冷氣直吹、不覺得太冷', '自己能設定冷氣定時'],
+    customerAgreed: '王先生',
+  });
   c = startBuild(c, '示範技師 B', '2026-11-20');
   c = { ...c, build: { ...c.build, tasks: c.build.tasks.map((t) => ({ ...t, state: 'done' as const })) } };
   const plan = c.plans![0];
@@ -136,16 +145,26 @@ function wangCase(): ServiceCase {
     inspector: '示範技師 B',
     customerComment: '午睡不會再被吹醒了。（示範內容）',
     checks: plan.targets.map((t) => ({ targetId: t.id, result: 'pass' as const, note: '' })),
+    comfortAfter: 4,
+    improvement: 'clear',
+    observation: '技師在場時顧客實際午睡位置無直吹氣流（現場觀察，非儀器量測）',
+    autonomy: 'with_aid',
+    aids: '床頭大字操作卡',
+    failReasons: [],
     followAction: 'none',
     followNote: '',
   });
   c = completeCase(c);
   c = addFollowUp(c, {
-    at: '2026-12-05',
+    at: new Date().toISOString().slice(0, 10),
+    checkpoint: 'D7',
     method: '電話',
-    summary: '使用狀況良好，已能自行設定定時。（示範內容）',
+    stillUsing: 'yes',
+    canOperate: 'with_aid',
+    painPersists: 'no',
+    summary: '使用狀況良好，看床頭操作卡可自行設定定時。（示範內容）',
+    nextStep: 'none',
     newNeeds: '',
-    action: 'none',
   });
   return c;
 }

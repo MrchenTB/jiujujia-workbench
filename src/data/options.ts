@@ -115,3 +115,56 @@ export const LEVEL_TAGLINE: Record<1 | 2 | 3, string> = {
   2: '保留現有設備，只補上最需要的一兩樣',
   3: '評估確有必要時，更新設備並整體規劃',
 };
+
+// ── P1-01 雙重驗收 ──
+/** 簡易主觀量表（顧客自評，非環境量測） */
+export const COMFORT_LABEL: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: '1 很不舒服',
+  2: '2 不太舒服',
+  3: '3 尚可',
+  4: '4 舒適',
+  5: '5 很舒適',
+};
+
+export const IMPROVEMENT_LABEL: Record<'clear' | 'some' | 'none', string> = {
+  clear: '明顯改善',
+  some: '有些改善',
+  none: '沒有改善',
+};
+
+export const AUTONOMY_LABEL: Record<'independent' | 'with_aid' | 'needs_help' | 'cannot', string> = {
+  independent: '可獨立操作（不需輔助）',
+  with_aid: '可使用自己的大字操作卡等輔助工具獨立操作',
+  needs_help: '需要他人提示或協助',
+  cannot: '無法操作',
+};
+
+export const FAIL_REASONS = [
+  '生活成果未達共同確認的目標',
+  '顧客無法自主操作',
+  '設備或安裝問題',
+  '關鍵條件未確認或不符',
+  '顧客需求改變（另行評估）',
+];
+
+// ── P1-02 結構化回訪 ──
+export const CHECKPOINT_LABEL: Record<'D7' | 'D30' | 'other', string> = {
+  D7: '第 7 天追蹤',
+  D30: '第 30 天追蹤',
+  other: '其他',
+};
+
+export const TRI_USING: Record<'yes' | 'partly' | 'no', string> = { yes: '仍持續使用', partly: '偶爾使用', no: '已不再使用' };
+export const TRI_PAIN: Record<'yes' | 'partly' | 'no', string> = { no: '已改善', partly: '部分仍存在', yes: '仍然存在' };
+
+export const NEXT_STEP_LABEL: Record<'none' | 'remedy' | 'update', string> = {
+  none: '不需後續處理',
+  remedy: '需要補救',
+  update: '建立新的情境更新案件',
+};
+
+export const REMEDY_LABEL: Record<'remote_included' | 'service_gap' | 'quote', string> = {
+  remote_included: '約定範圍內遠端補救（30 天內 1 次，含在建置服務）',
+  service_gap: '原約定服務未履行之必要補救（不向顧客收費）',
+  quote: '額外到府／新增情境／顧客改變需求（另行評估報價）',
+};

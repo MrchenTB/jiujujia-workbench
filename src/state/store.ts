@@ -5,7 +5,8 @@ import { useSyncExternalStore } from 'react';
 import type { ServiceCase } from '../domain/types';
 import { buildSeedCases } from '../data/seed';
 
-export const STORAGE_KEY = 'jiujujia-workbench/v1';
+// v2：Phase 3.2 收費架構、建置前紀錄、關鍵條件與結構化回訪（舊版 v1 資料不相容，會回到示範資料）
+export const STORAGE_KEY = 'jiujujia-workbench/v2';
 
 export interface KV {
   getItem(k: string): string | null;
@@ -14,7 +15,7 @@ export interface KV {
 }
 
 interface Persisted {
-  version: 1;
+  version: 2;
   cases: ServiceCase[];
 }
 
@@ -23,7 +24,7 @@ export function loadCases(storage: KV | undefined): ServiceCase[] {
     const raw = storage?.getItem(STORAGE_KEY);
     if (raw) {
       const data = JSON.parse(raw) as Persisted;
-      if (data.version === 1 && Array.isArray(data.cases)) return data.cases;
+      if (data.version === 2 && Array.isArray(data.cases)) return data.cases;
     }
   } catch {
     /* 資料毀損時回到示範資料 */
@@ -33,7 +34,7 @@ export function loadCases(storage: KV | undefined): ServiceCase[] {
 
 export function saveCases(storage: KV | undefined, cases: ServiceCase[]) {
   try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 1, cases } satisfies Persisted));
+    storage?.setItem(STORAGE_KEY, JSON.stringify({ version: 2, cases } satisfies Persisted));
   } catch {
     /* 儲存空間不足時忽略（原型） */
   }

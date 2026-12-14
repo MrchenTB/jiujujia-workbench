@@ -1,8 +1,8 @@
 {
   "name": "jiujujia-workbench",
   "private": true,
-  "version": "1.0.0",
-  "description": "揪居家生活顧問工作台 Prototype（InnoConnect+ Task 2.4-A 競賽展示原型）",
+  "version": "1.1.0",
+  "description": "揪居家生活顧問工作台 Prototype（InnoConnect+ Task 2.4-A 競賽展示原型；Phase 3.2-2A 整合優化）",
   "type": "module",
   "scripts": {
     "dev": "vite",
