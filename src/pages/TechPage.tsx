@@ -1,7 +1,7 @@
 import type { ServiceCase } from '../domain/types';
 import { useCase } from '../state/store';
 import { go } from '../state/router';
-import { selectedPlan, specialistReasons } from '../domain/caseLogic';
+import { criticalStatus, selectedPlan, specialistReasons } from '../domain/caseLogic';
 import { BuildAcceptance } from '../components/BuildAcceptance';
 import { Notice, StatusBadge, VerifyBadge } from '../components/ui';
 import { CONDITION_LABEL, LEVEL_NAME } from '../data/options';
@@ -41,6 +41,7 @@ export function HandoffSheet({ c }: { c: ServiceCase }) {
   const n = c.needs;
   const unverified = [...c.inventory.devices.filter((d) => d.verify !== 'confirmed'), ...c.inventory.environment.filter((e) => e.verify !== 'confirmed')];
   const reasons = specialistReasons(plan);
+  const crit = criticalStatus(c);
   return (
     <section className="card section handoff" data-testid="handoff">
       <header className="section-head">
@@ -66,12 +67,12 @@ export function HandoffSheet({ c }: { c: ServiceCase }) {
           <ul>
             <li>操作偏好：{n.operationPrefs.join('、') || '—'}</li>
             {n.habits && <li>作息：{n.habits}</li>}
-            <li>教學時請讓顧客親自操作，不代為操作</li>
+            <li>教學時請讓顧客親自操作，不代為操作；可使用顧客自己能獨立使用的大字操作卡，不要求背步驟</li>
             <li>不推薦下載 App；不承諾設備互通；不提供健康相關建議</li>
           </ul>
         </div>
         <div>
-          <h4>到府需確認（{unverified.length}）</h4>
+          <h4>一般待確認（到府確認，不阻擋建置）（{unverified.length}）</h4>
           <ul className="verify-list">
             {unverified.map((x) => (
               <li key={x.id}>
@@ -80,6 +81,16 @@ export function HandoffSheet({ c }: { c: ServiceCase }) {
               </li>
             ))}
             {unverified.length === 0 && <li className="muted">無</li>}
+          </ul>
+          <h4 className="mt">關鍵條件（未經專業人員確認前不執行相關工作）（{crit.all.length}）</h4>
+          <ul className="verify-list" data-testid="handoff-critical">
+            {crit.all.map((k) => (
+              <li key={k.id}>
+                <span className={'badge ' + (crit.confirmedIds.has(k.id) ? 'ok' : 'specialist')}>{crit.confirmedIds.has(k.id) ? '已確認' : '未確認'}</span> 【
+                {k.category}】{k.text}（{k.confirmer}）
+              </li>
+            ))}
+            {crit.all.length === 0 && <li className="muted">此方案無關鍵條件</li>}
           </ul>
         </div>
         <div>

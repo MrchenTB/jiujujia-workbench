@@ -1544,6 +1544,195 @@ fieldset.plain {
 }
 
 /* ───────── 平板 ───────── */
+/* ── Phase 3.2：收費明細、方案適用性、關鍵條件、雙重驗收、結構化回訪 ── */
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.8rem 1rem;
+}
+.fee-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.fee-table td {
+  padding: 0.18rem 0;
+}
+.fee-table td:last-child {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.fee-table .credit td,
+.r-fee .credit td {
+  color: var(--green);
+}
+.fee-table .sum td {
+  border-top: 1px solid var(--line-strong);
+  padding-top: 0.35rem;
+  font-weight: 700;
+  color: var(--red);
+  font-size: 1rem;
+}
+.plan-block.fit {
+  background: var(--green-soft);
+}
+.plan-block.pending li {
+  color: var(--amber);
+}
+.critical-box {
+  margin: 0.7rem 1.1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: var(--red-soft);
+  border: 1px solid #ecc7cd;
+  color: var(--red-dark);
+  font-size: 0.88rem;
+}
+.critical-box ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.1rem;
+}
+.plan-na {
+  opacity: 0.92;
+  background: var(--surface-2);
+  border-style: dashed;
+}
+.plan-na-note {
+  margin: 0.7rem 1.1rem 1rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  background: #f0ece8;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.pick.na,
+.pick:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  background: var(--surface-2);
+}
+.fee-steps {
+  margin: 0.3rem 0 0.8rem;
+  padding-left: 1.2rem;
+  font-size: 0.88rem;
+}
+.fee-steps li {
+  margin-bottom: 0.2rem;
+}
+.out-scope .fee-table {
+  margin-bottom: 0.9rem;
+}
+.critical-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.critical-row {
+  padding: 0.6rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.critical-row.open {
+  background: var(--red-soft);
+  border-color: #ecc7cd;
+}
+.critical-row.ok {
+  background: var(--green-soft);
+  border-color: #c6e3cf;
+}
+.critical-row .add-line {
+  margin-top: 0.5rem;
+}
+.task.locked {
+  background: var(--red-soft);
+}
+.task-lock {
+  color: var(--red-dark);
+  margin-top: 0.2rem;
+}
+.seg.wrap {
+  flex-wrap: wrap;
+}
+.fu-questions {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.6rem 0;
+}
+.fu-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  color: var(--muted);
+  margin: 0.15rem 0;
+}
+.aftercare ul {
+  margin: 0.3rem 0 0.6rem;
+  padding-left: 1.1rem;
+}
+.baseline ul {
+  margin: 0.2rem 0 0.4rem;
+  padding-left: 1.1rem;
+}
+.r-fee-steps {
+  margin-top: 0.8rem;
+}
+.r-fee-steps ol {
+  margin: 0.2rem 0 0;
+  padding-left: 1.3rem;
+}
+.r-fee-lines {
+  margin-top: 0.4rem;
+  font-size: 0.88em;
+  color: var(--muted);
+}
+.r-baseline,
+.r-critical {
+  margin-top: 0.8rem;
+}
+.r-critical {
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--red);
+  background: var(--red-soft);
+}
+
+.blocking-toggle {
+  margin-top: 0.5rem;
+  font-size: 0.88rem;
+}
+.blocking-toggle.on {
+  padding: 0.5rem 0.7rem;
+  border-radius: 8px;
+  background: var(--red-soft);
+  border: 1px solid #ecc7cd;
+}
+.blocking-toggle .add-line {
+  margin-top: 0.4rem;
+}
+.mark-blocking {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.legacy-notice {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 1rem auto 0;
+  max-width: calc(1320px - 3rem);
+  width: calc(100% - 3rem);
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid #ecd6ad;
+  font-size: 0.92rem;
+}
+
 @media (max-width: 1100px) {
   .plan-grid,
   .pick-grid {
@@ -1616,7 +1805,10 @@ fieldset.plain {
   .r-compare tr,
   .r-two > div,
   .r-checks li,
-  .r-fee tr {
+  .r-fee tr,
+  .r-critical,
+  .r-baseline,
+  .r-fee-steps {
     break-inside: avoid;
   }
   .r-sec h2 {

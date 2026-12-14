@@ -55,6 +55,20 @@ export interface Needs {
 export type DeviceCategory = '冷氣' | '循環扇' | '照明' | '窗簾遮陽' | '除濕機' | '其他';
 export type DeviceCondition = 'normal' | 'abnormal' | 'unknown';
 
+/** 阻擋條件類別（盤點項目） */
+export type BlockingCategory = '安全' | '設備相容性' | '電源' | '管線' | '施工';
+
+/**
+ * 盤點項目的阻擋條件：顧問或技師判斷涉及安全、相容性或施工的關鍵問題時標記。
+ * 經相關人員確認前，不可完成對應工作；一般待確認資訊（未標記）不阻擋。
+ */
+export interface BlockingFlag {
+  category: BlockingCategory;
+  reason: string;
+  markedBy: string;
+  at: string;
+}
+
 export interface Device {
   id: string;
   category: DeviceCategory;
@@ -65,6 +79,7 @@ export interface Device {
   controlMethod: string;
   verify: VerifyState;
   note: string;
+  blocking?: BlockingFlag;
 }
 
 export interface EnvItem {
@@ -73,6 +88,7 @@ export interface EnvItem {
   value: string;
   verify: VerifyState;
   note: string;
+  blocking?: BlockingFlag;
 }
 
 /** F03 居家設備與環境盤點 */
@@ -88,9 +104,10 @@ export interface PlanLine {
   catalogId?: string;
   name: string;
   qty: number;
-  /** 僅 custom 品項使用：顧問暫估模擬單價 */
+  /** 僅 custom 品項使用：顧問暫估測試單價 */
   customPrice?: number;
-  kind: 'hardware' | 'service';
+  /** hardware：硬體；install：標準安裝／施工費（情境調整與教學已含於建置服務費） */
+  kind: 'hardware' | 'install';
 }
 
 export interface AcceptanceTarget {
@@ -99,11 +116,23 @@ export interface AcceptanceTarget {
   text: string;
 }
 
+/**
+ * 方案適用性：
+ * - available：可提供給顧客選擇
+ * - not_recommended：目前不建議（例如設備正常、沒有更新理由），不可選擇、不可進入建置
+ */
+export type PlanAvailability = 'available' | 'not_recommended';
+
 /** F04 單一改善層級方案 */
 export interface Plan {
   level: Level;
+  availability: PlanAvailability;
   title: string;
   summary: string;
+  /** 適用原因：為什麼建議（或不建議）這個介入程度 */
+  fitReasons: string[];
+  /** 尚待確認的一般條件（不阻擋建置，到府確認） */
+  pendingChecks: string[];
   adjustments: string[];
   lines: PlanLine[];
   outcomes: string[];
@@ -139,6 +168,29 @@ export interface BuildTask {
   text: string;
   state: TaskState;
   note: string;
+  /** 此工作執行前須先確認的關鍵條件 id */
+  criticalIds?: string[];
+  /** 由盤點項目產生的工作，對應的盤點項目 id */
+  inventoryId?: string;
+}
+
+/** 關鍵條件（P1-03）：未經相關專業人員確認前，不可執行對應工作 */
+export interface CriticalCondition {
+  id: string;
+  category: string;
+  text: string;
+  /** 對應的品項名稱 */
+  source: string;
+  /** 建議的確認人員類別 */
+  confirmer: string;
+}
+
+export interface CriticalConfirmation {
+  conditionId: string;
+  confirmer: string;
+  role: string;
+  note: string;
+  at: string;
 }
 
 export interface BuildLog {
@@ -154,10 +206,29 @@ export interface BuildRecord {
   startedAt?: string;
   tasks: BuildTask[];
   logs: BuildLog[];
+  criticalConfirmations: CriticalConfirmation[];
+}
+
+/** 簡易主觀量表：1 很不舒服 … 5 很舒適（顧客自評，非環境量測） */
+export type ComfortScore = 1 | 2 | 3 | 4 | 5;
+
+/** 建置前紀錄（P1-01）：生活困擾、現況與共同確認的改善目標 */
+export interface Baseline {
+  painRecords: string[];
+  situation: string;
+  comfortBefore: ComfortScore;
+  agreedGoals: string[];
+  customerAgreed: string;
+  consultantAgreed: string;
+  at: string;
 }
 
 export type CheckResult = 'pass' | 'partial' | 'fail' | '';
 export type FollowAction = 'none' | 'adjust' | 'specialist';
+/** 主觀改善幅度 */
+export type Improvement = 'clear' | 'some' | 'none';
+/** 自主操作程度：允許使用顧客自己可獨立使用的輔助工具（大字操作卡等） */
+export type Autonomy = 'independent' | 'with_aid' | 'needs_help' | 'cannot';
 
 export interface AcceptanceCheck {
   targetId: string;
@@ -171,18 +242,44 @@ export interface AcceptanceRound {
   inspector: string;
   customerComment: string;
   checks: AcceptanceCheck[];
+  /** 建置後的生活成果評估（顧客主觀＋具體觀察，非環境量測） */
+  comfortAfter: ComfortScore | '';
+  improvement: Improvement | '';
+  observation: string;
+  /** 顧客自主操作程度 */
+  autonomy: Autonomy | '';
+  aids: string;
   overall: Exclude<CheckResult, ''>;
+  /** 未通過原因 */
+  failReasons: string[];
   followAction: FollowAction;
   followNote: string;
 }
 
+export type FollowCheckpoint = 'D7' | 'D30' | 'other';
+export type Tri = 'yes' | 'partly' | 'no';
+/** 後續處理：無／補救／建立情境更新案件 */
+export type FollowNextStep = 'none' | 'remedy' | 'update';
+/**
+ * 補救類型：
+ * - remote_included：30 天內一次約定範圍的遠端補救（含在建置服務內）
+ * - service_gap：原約定服務未履行之必要補救（不向顧客收費、不占次數）
+ * - quote：額外到府、新增情境或顧客改變需求（另行評估報價）
+ */
+export type RemedyType = 'remote_included' | 'service_gap' | 'quote';
+
 export interface FollowUp {
   id: string;
   at: string;
+  checkpoint: FollowCheckpoint;
   method: '電話' | '到府' | '門市' | '訊息';
+  stillUsing: Tri;
+  canOperate: Autonomy;
+  painPersists: Tri;
   summary: string;
+  nextStep: FollowNextStep;
+  remedyType?: RemedyType;
   newNeeds: string;
-  action: 'none' | 'update';
 }
 
 export interface HistoryEntry {
@@ -207,8 +304,10 @@ export interface ServiceCase {
   /** 方案產生時的需求／盤點指紋，用來偵測方案是否需重新調整 */
   plansBasis: string;
   selection: Selection | null;
+  baseline: Baseline | null;
   build: BuildRecord;
   acceptance: AcceptanceRound[];
+  completedAt?: string;
   followUps: FollowUp[];
   history: HistoryEntry[];
 }

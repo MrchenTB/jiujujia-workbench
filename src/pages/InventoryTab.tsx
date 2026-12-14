@@ -1,7 +1,7 @@
-import type { Device, DeviceCategory, DeviceCondition, EnvItem, Inventory, ServiceCase } from '../domain/types';
+import type { BlockingCategory, BlockingFlag, Device, DeviceCategory, DeviceCondition, EnvItem, Inventory, ServiceCase } from '../domain/types';
 import { CONDITION_LABEL, DEVICE_CATEGORIES, VERIFY_HINT, VERIFY_LABEL } from '../data/options';
 import { Field, Notice, Script, Section, VerifyBadge, VerifySelect, toast } from '../components/ui';
-import { inventoryStats, isPlansStale, nowISO, saveInventory, uid } from '../domain/caseLogic';
+import { BLOCKING_CONFIRMER, inventoryStats, isPlansStale, nowISO, saveInventory, uid } from '../domain/caseLogic';
 import { store } from '../state/store';
 import { go } from '../state/router';
 import { linInventory } from '../data/seed';
@@ -51,7 +51,9 @@ export function InventoryTab({ c }: { c: ServiceCase }) {
       <div className="verify-summary card">
         <div>
           <strong>資訊確認狀態</strong>
-          <p className="muted small">本工具不進行設備辨識或相容性檢測；請依資訊來源標示，待確認與需專員處理的項目會自動轉入技師交接單。</p>
+          <p className="muted small">
+            本工具不進行設備辨識或相容性檢測；請依資訊來源標示，待確認與需專員處理的項目會自動轉入技師交接單。若發現安全、相容性或施工的關鍵問題，請勾選「列為阻擋條件」：經相關人員確認前，對應工作不能完成。一般待確認資訊不需勾選。
+          </p>
         </div>
         <div className="verify-counts">
           {(['confirmed', 'pending', 'specialist'] as const).map((k) => (
@@ -116,6 +118,7 @@ export function InventoryTab({ c }: { c: ServiceCase }) {
                     <VerifySelect value={d.verify} onChange={(verify) => setDev(d.id, { verify })} />
                   </div>
                 </div>
+                <BlockingToggle flag={d.blocking} by={c.consultant} onChange={(blocking) => setDev(d.id, { blocking })} />
               </div>
             ))}
           </div>
@@ -149,6 +152,7 @@ export function InventoryTab({ c }: { c: ServiceCase }) {
                   </td>
                   <td>
                     <input value={e.note} onChange={(ev) => setEnv(e.id, { note: ev.target.value })} aria-label="備註" />
+                    <BlockingToggle flag={e.blocking} by={c.consultant} onChange={(blocking) => setEnv(e.id, { blocking })} />
                   </td>
                   <td>
                     <button className="btn sm ghost" onClick={() => set({ environment: inv.environment.filter((x) => x.id !== e.id) })}>
@@ -175,6 +179,42 @@ export function InventoryTab({ c }: { c: ServiceCase }) {
           <button className="btn primary lg" disabled={inv.devices.length === 0} onClick={finish} data-testid="inventory-next">
             完成盤點・前往方案比較 →
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const BLOCKING_CATEGORIES = Object.keys(BLOCKING_CONFIRMER) as BlockingCategory[];
+
+/** 將盤點項目標記為阻擋條件（安全、相容性、施工等關鍵問題） */
+function BlockingToggle({ flag, by, onChange }: { flag?: BlockingFlag; by: string; onChange: (f: BlockingFlag | undefined) => void }) {
+  return (
+    <div className={'blocking-toggle' + (flag ? ' on' : '')} data-testid="blocking-toggle">
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={!!flag}
+          onChange={(e) => onChange(e.target.checked ? { category: '安全', reason: '', markedBy: by, at: nowISO() } : undefined)}
+          data-testid="blocking-check"
+        />
+        列為阻擋條件（安全／相容性／施工等關鍵問題）
+      </label>
+      {flag && (
+        <div className="add-line">
+          <select value={flag.category} onChange={(e) => onChange({ ...flag, category: e.target.value as BlockingCategory })} aria-label="阻擋條件類別" data-testid="blocking-category">
+            {BLOCKING_CATEGORIES.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <input
+            value={flag.reason}
+            onChange={(e) => onChange({ ...flag, reason: e.target.value })}
+            placeholder="阻擋原因，例如：插座有焦痕，需電工確認"
+            aria-label="阻擋原因"
+            data-testid="blocking-reason"
+          />
+          <span className="muted small">確認人員：{BLOCKING_CONFIRMER[flag.category]}</span>
         </div>
       )}
     </div>
