@@ -30,7 +30,7 @@ export function FeeRows({ plan, testIdPrefix }: { plan: Plan; testIdPrefix?: str
         <td data-testid={tid('install')}>{formatNTD(f.install)}</td>
       </tr>
       <tr className="sum">
-        <td>最終總金額（測試價格）</td>
+        <td>最終總金額（含稅，測試價格）</td>
         <td data-testid={tid('total')}>{formatNTD(f.total)}</td>
       </tr>
     </>

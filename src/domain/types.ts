@@ -55,6 +55,20 @@ export interface Needs {
 export type DeviceCategory = '冷氣' | '循環扇' | '照明' | '窗簾遮陽' | '除濕機' | '其他';
 export type DeviceCondition = 'normal' | 'abnormal' | 'unknown';
 
+/** 阻擋條件類別（盤點項目） */
+export type BlockingCategory = '安全' | '設備相容性' | '電源' | '管線' | '施工';
+
+/**
+ * 盤點項目的阻擋條件：顧問或技師判斷涉及安全、相容性或施工的關鍵問題時標記。
+ * 經相關人員確認前，不可完成對應工作；一般待確認資訊（未標記）不阻擋。
+ */
+export interface BlockingFlag {
+  category: BlockingCategory;
+  reason: string;
+  markedBy: string;
+  at: string;
+}
+
 export interface Device {
   id: string;
   category: DeviceCategory;
@@ -65,6 +79,7 @@ export interface Device {
   controlMethod: string;
   verify: VerifyState;
   note: string;
+  blocking?: BlockingFlag;
 }
 
 export interface EnvItem {
@@ -73,6 +88,7 @@ export interface EnvItem {
   value: string;
   verify: VerifyState;
   note: string;
+  blocking?: BlockingFlag;
 }
 
 /** F03 居家設備與環境盤點 */
@@ -154,6 +170,8 @@ export interface BuildTask {
   note: string;
   /** 此工作執行前須先確認的關鍵條件 id */
   criticalIds?: string[];
+  /** 由盤點項目產生的工作，對應的盤點項目 id */
+  inventoryId?: string;
 }
 
 /** 關鍵條件（P1-03）：未經相關專業人員確認前，不可執行對應工作 */

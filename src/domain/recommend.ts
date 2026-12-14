@@ -330,7 +330,8 @@ export function recommendPlans(needs: Needs, inv: Inventory): Plan[] {
 
 /** 簡易字串雜湊，用於比對需求／盤點是否在產生方案後被修改 */
 export function basisSignature(needs: Needs, inv: Inventory): string {
-  const s = JSON.stringify({ needs, inv });
+  // 阻擋條件標記不影響方案內容，不列入比對（避免技師標記後方案被誤判為過期）
+  const s = JSON.stringify({ needs, inv }, (k, v) => (k === 'blocking' ? undefined : v));
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);

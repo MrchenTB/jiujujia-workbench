@@ -126,7 +126,7 @@ function SelectForm({ c }: { c: ServiceCase }) {
             ))}
           </div>
           <div className="out-scope">
-            <strong>收費方式（測試價格）</strong>
+            <strong>收費方式（金額皆含稅，測試價格）</strong>
             <ol className="fee-steps">
               {FEE_STEPS.map((f) => (
                 <li key={f.title}>
@@ -243,7 +243,7 @@ function ConfirmedSummary({ c }: { c: ServiceCase }) {
             </strong>
           </div>
           <div>
-            <span>費用明細（測試價格）</span>
+            <span>費用明細（含稅，測試價格）</span>
             <FeeTable plan={plan} />
           </div>
           <div>

@@ -198,7 +198,7 @@ await scenario('E2E-1 主流程（L2）：建立案件 → 需求 → 盤點 →
   for (const l of [1, 2, 3]) check(`顯示 Level ${l} 方案`, await tid(page, `plan-${l}`).isVisible());
   check('Level 1 標示「不需增購設備」', (await tid(page, 'plan-1').innerText()).includes('不需增購設備'));
   check('每個層級顯示「適用原因」', (await tid(page, 'plan-1-fit').isVisible()) && (await tid(page, 'plan-2-fit').isVisible()));
-  check('價格標示為測試價格', (await page.locator('.price-flag').innerText()).includes('測試價格'));
+  check('價格標示為含稅測試價格', /含稅[\s\S]*測試價格|測試價格[\s\S]*含稅/.test(await page.locator('.price-flag').innerText()));
   check('Level 3 顯示「目前不建議更新設備」', await tid(page, 'plan-3-not-recommended').isVisible());
   check('Level 2 列出關鍵條件（捲簾鑽孔／定時插座電源）', (await tid(page, 'plan-2-critical').innerText()).includes('鑽孔'));
   await shot(page, '05-plans-compare.png', true);
@@ -331,6 +331,7 @@ await scenario('E2E-3 診斷費、建置費、折抵與總費用顯示正確（�
       (await tid(page, 'report-fee-install').innerText()) === money(LIN_L2.install) &&
       (await tid(page, 'report-fee-total').innerText()) === money(LIN_L2.total));
   check('生活改善單標示為測試價格、非正式報價', (await tid(page, 'report').innerText()).includes('非正式報價'));
+  check('生活改善單標示金額為含稅（費用明細、總金額、價目說明）', /費用明細（含稅/.test(await tid(page, 'report').innerText()) && (await tid(page, 'report').innerText()).includes('最終總金額（含稅') && (await tid(page, 'report').innerText()).includes('含稅對外顯示價'));
   check('三方案比較：L3 費用顯示「不適用（目前不建議）」', (await tid(page, 'report-total-3').innerText()).includes('不適用'));
   await shot(page, '21-report-fees.png', true);
 });
@@ -529,6 +530,58 @@ await scenario('E2E-11 門市平板（橫向）版面（回歸）', async () => 
     [...document.querySelectorAll('.btn:not(.sm), .chip, .tab')].filter((b) => b.getBoundingClientRect().height > 0 && b.getBoundingClientRect().height < 40).length,
   );
   check('主要按鈕觸控高度 ≥ 40px', small === 0);
+});
+
+await scenario('E2E-12 盤點項目可標記為阻擋條件；一般待確認資訊不阻擋', async () => {
+  const page = await freshPage();
+  // 顧問在居家盤點將冷氣標記為阻擋條件
+  await page.goto(`${BASE}#/case/LC-2026-0001/inventory`);
+  const ac = tid(page, 'device-row').first();
+  await ac.locator('[data-testid=blocking-check]').check();
+  await ac.locator('[data-testid=blocking-category]').selectOption('電源');
+  await ac.locator('[data-testid=blocking-reason]').fill('冷氣插座有焦痕，需電工確認（測試）');
+  await shot(page, '24-inventory-blocking.png');
+  await generateLin(page);
+  await confirmPlan(page, 'LC-2026-0001', 1);
+  await page.goto(`${BASE}#/tech/LC-2026-0001`);
+  check('交接單列出盤點阻擋條件', (await tid(page, 'handoff-critical').innerText()).includes('焦痕'));
+  await fillBaseline(page);
+  await tid(page, 'start-build').click();
+  await tid(page, 'all-tasks-done').click();
+  const locked = tid(page, 'task-locked');
+  const n = await locked.count();
+  check(`冷氣相關的 ${n} 項工作在確認前鎖定`, n >= 2 && (await locked.allInnerTexts()).every((t) => t.includes('冷氣')));
+  check('一般待確認資訊（窗戶尺寸）不被阻擋', !(await locked.allInnerTexts()).some((t) => t.includes('窗戶尺寸')));
+  check('有未確認的阻擋條件時不可結案', (await tid(page, 'complete-blockers').innerText()).includes('關鍵條件'));
+  // 技師現場再標記一項環境條件
+  await tid(page, 'mb-item').selectOption({ label: '環境：閱讀區附近插座' });
+  await tid(page, 'mb-category').selectOption('安全');
+  await tid(page, 'mb-reason').fill('延長線過載（測試）');
+  await tid(page, 'mb-submit').click();
+  await locked.filter({ hasText: '處理阻擋條件' }).first().waitFor({ timeout: 3000 }).catch(() => {});
+  check('技師現場標記後新增「處理阻擋條件」工作並鎖定', (await locked.allInnerTexts()).some((t) => t.includes('處理阻擋條件：閱讀區附近插座')));
+  await shot(page, '25-tech-mark-blocking.png', true);
+  await confirmAllCritical(page);
+  check('相關人員確認後工作全部解鎖', (await locked.count()) === 0);
+  await tid(page, 'all-tasks-done').click();
+  await passAcceptanceAndComplete(page);
+  check('確認阻擋條件後案件可完成', await tid(page, 'case-completed').isVisible());
+  check('過程無 JavaScript 錯誤', page.errors.length === 0);
+});
+
+await scenario('E2E-13 舊版資料不相容提醒', async () => {
+  const page = await freshPage();
+  check('一般情況不顯示舊版資料提醒', (await tid(page, 'legacy-notice').count()) === 0);
+  await page.evaluate(() => localStorage.setItem('jiujujia-workbench/v1', JSON.stringify({ version: 1, cases: [] })));
+  await page.reload();
+  check('偵測到 v1.0 舊資料時顯示不相容提醒', (await tid(page, 'legacy-notice').innerText()).includes('不相容'));
+  check('提醒說明已改為示範資料、不提供資料轉移', /示範資料[\s\S]*不提供資料轉移/.test(await tid(page, 'legacy-notice').innerText()));
+  check('案件列表顯示示範資料', await tid(page, 'case-LC-2026-0001').isVisible());
+  await shot(page, '26-legacy-notice.png');
+  await tid(page, 'legacy-dismiss').click();
+  await page.reload();
+  check('按「我知道了」後不再顯示', (await tid(page, 'legacy-notice').count()) === 0);
+  check('舊版資料未被刪除（不做轉移也不清除）', (await page.evaluate(() => localStorage.getItem('jiujujia-workbench/v1'))) !== null);
 });
 
 await browser.close();

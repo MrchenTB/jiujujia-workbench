@@ -6,7 +6,9 @@ import type {
   AcceptanceCheck,
   AcceptanceRound,
   Baseline,
+  BlockingCategory,
   BuildTask,
+  Device,
   CheckResult,
   CriticalCondition,
   Customer,
@@ -240,7 +242,7 @@ export const SCOPE_CHECKS: { key: string; text: string }[] = [
   { key: 'scope', text: '已向顧客說明本方案的服務內容，以及「不包含」的項目' },
   {
     key: 'price',
-    text: `顧客了解收費方式：生活診斷與規劃費 NT$ ${SERVICE_FEES.diagnosis.toLocaleString('en-US')}、確認方案後另收情境建置服務費（診斷費最多折抵 NT$ ${SERVICE_FEES.diagnosisCreditCap.toLocaleString('en-US')}），硬體與標準安裝費另列；以上皆為測試價格，非正式報價`,
+    text: `顧客了解收費方式：生活診斷與規劃費 NT$ ${SERVICE_FEES.diagnosis.toLocaleString('en-US')}、確認方案後另收情境建置服務費（診斷費最多折抵 NT$ ${SERVICE_FEES.diagnosisCreditCap.toLocaleString('en-US')}），硬體與標準安裝費另列；以上金額皆含稅，為測試價格，非正式報價`,
   },
   {
     key: 'compat',
@@ -340,9 +342,74 @@ export function criticalConditionsFor(plan: Plan): CriticalCondition[] {
   return out;
 }
 
+/** 各類阻擋條件建議的確認人員 */
+export const BLOCKING_CONFIRMER: Record<BlockingCategory, string> = {
+  安全: '專員',
+  設備相容性: '專員／安裝技師',
+  電源: '合格電工',
+  管線: '專員',
+  施工: '安裝技師',
+};
+
+/** 盤點中被顧問或技師標記為阻擋條件的項目（未標記的一般待確認資訊不阻擋） */
+export function inventoryBlockingConditions(inv: Inventory): CriticalCondition[] {
+  const items = [
+    ...inv.devices.map((d) => ({ id: d.id, name: d.name || d.category, blocking: d.blocking })),
+    ...inv.environment.map((e) => ({ id: e.id, name: e.label, blocking: e.blocking })),
+  ];
+  return items
+    .filter((x) => x.blocking)
+    .map((x) => ({
+      id: `inv:${x.id}`,
+      category: x.blocking!.category,
+      text: `${x.name}：${x.blocking!.reason || '關鍵問題（原因待補充）'}`,
+      source: `居家盤點（${x.blocking!.markedBy} 標記）`,
+      confirmer: BLOCKING_CONFIRMER[x.blocking!.category],
+    }));
+}
+
+/** 設備類別對應的工作關鍵字：阻擋條件會一併鎖定與該設備相關的安裝與調整工作 */
+const DEVICE_TASK_KEYWORDS: Record<Device['category'], string[]> = {
+  冷氣: ['冷氣'],
+  循環扇: ['循環扇', '風扇'],
+  照明: ['燈'],
+  窗簾遮陽: ['窗簾', '捲簾', '遮陽', '隔熱膜'],
+  除濕機: ['除濕'],
+  其他: [],
+};
+
+function inventoryConditionCoversTask(c: ServiceCase, conditionId: string, task: BuildTask): boolean {
+  const invId = conditionId.slice('inv:'.length);
+  if (task.inventoryId === invId) return true;
+  const dev = c.inventory.devices.find((d) => d.id === invId);
+  if (!dev || task.inventoryId) return false;
+  if (!/^(安裝|施工|情境調整)/.test(task.text)) return false;
+  return DEVICE_TASK_KEYWORDS[dev.category].some((k) => task.text.includes(k));
+}
+
+/** 顧問或技師將盤點項目標記為阻擋條件（建置中標記時，若無對應工作會自動新增） */
+export function markInventoryBlocking(c: ServiceCase, itemId: string, category: BlockingCategory, reason: string, markedBy: string): ServiceCase {
+  if (c.status === 'completed' || c.status === 'following') throw new FlowError('案件已完成，無法再標記阻擋條件');
+  if (!reason.trim() || !markedBy.trim()) throw new FlowError('請填寫阻擋原因與標記人員');
+  const dev = c.inventory.devices.find((d) => d.id === itemId);
+  const env = c.inventory.environment.find((e) => e.id === itemId);
+  if (!dev && !env) throw new FlowError('找不到盤點項目');
+  const flag = { category, reason: reason.trim(), markedBy: markedBy.trim(), at: nowISO() };
+  const inventory: Inventory = {
+    devices: c.inventory.devices.map((d) => (d.id === itemId ? { ...d, blocking: flag } : d)),
+    environment: c.inventory.environment.map((e) => (e.id === itemId ? { ...e, blocking: flag } : e)),
+  };
+  const name = dev ? dev.name || dev.category : env!.label;
+  let build = c.build;
+  if ((c.status === 'installing' || c.status === 'adjusting') && !build.tasks.some((t) => t.inventoryId === itemId)) {
+    build = { ...build, tasks: [...build.tasks, { id: uid('task'), text: `處理阻擋條件：${name}`, state: 'todo', note: '', inventoryId: itemId }] };
+  }
+  return touch({ ...c, inventory, build }, `${markedBy.trim()} 將「${name}」標記為阻擋條件（${category}）：${reason.trim()}`);
+}
+
 export function criticalStatus(c: ServiceCase) {
   const plan = selectedPlan(c);
-  const all = plan ? criticalConditionsFor(plan) : [];
+  const all = [...(plan ? criticalConditionsFor(plan) : []), ...inventoryBlockingConditions(c.inventory)];
   const confirmedIds = new Set(c.build.criticalConfirmations.map((x) => x.conditionId));
   return { all, open: all.filter((k) => !confirmedIds.has(k.id)), confirmedIds };
 }
@@ -389,9 +456,11 @@ export function saveBaseline(c: ServiceCase, b: Baseline): ServiceCase {
 export function buildTasksFor(c: ServiceCase, plan: Plan): BuildTask[] {
   const t = (text: string, criticalIds?: string[]): BuildTask => ({ id: uid('task'), text, state: 'todo', note: '', ...(criticalIds?.length ? { criticalIds } : {}) });
   const tasks: BuildTask[] = [t('出發前閱讀交接單：顧客偏好、操作習慣、待確認事項與關鍵條件')];
-  for (const d of c.inventory.devices) if (d.verify !== 'confirmed') tasks.push(t(`現場確認設備：${d.name}（${d.location}）`));
+  const inv = (task: BuildTask, inventoryId: string): BuildTask => ({ ...task, inventoryId });
+  for (const d of c.inventory.devices)
+    if (d.verify !== 'confirmed' || d.blocking) tasks.push(inv(t(`現場確認設備：${d.name}（${d.location}）`), d.id));
   for (const e of c.inventory.environment)
-    if (e.verify !== 'confirmed') tasks.push(t(`現場確認環境：${e.label}${e.value ? `（門市紀錄：${e.value}）` : ''}`));
+    if (e.verify !== 'confirmed' || e.blocking) tasks.push(inv(t(`現場確認環境：${e.label}${e.value ? `（門市紀錄：${e.value}）` : ''}`), e.id));
   const crit = criticalConditionsFor(plan);
   const critOf = (l: Plan['lines'][number]) =>
     crit.filter((k) => (l.catalogId ? k.id.startsWith(l.catalogId + ':') : k.id === `custom:${l.id}`)).map((k) => k.id);
@@ -422,9 +491,8 @@ export function startBuild(c: ServiceCase, technician: string, scheduledDate: st
 
 /** 工作被哪些未確認的關鍵條件阻擋 */
 export function taskBlockers(c: ServiceCase, task: BuildTask): CriticalCondition[] {
-  if (!task.criticalIds?.length) return [];
   const { open } = criticalStatus(c);
-  return open.filter((k) => task.criticalIds!.includes(k.id));
+  return open.filter((k) => task.criticalIds?.includes(k.id) || (k.id.startsWith('inv:') && inventoryConditionCoversTask(c, k.id, task)));
 }
 
 export function setTaskState(c: ServiceCase, taskId: string, state: TaskState, note?: string): ServiceCase {

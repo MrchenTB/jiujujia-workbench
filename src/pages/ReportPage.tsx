@@ -4,7 +4,7 @@ import { useCase } from '../state/store';
 import { go } from '../state/router';
 import {
   OUT_OF_SCOPE,
-  criticalConditionsFor,
+  criticalStatus,
   hasNewHardware,
   isNonStandard,
   isSelectable,
@@ -216,7 +216,7 @@ export function Report({ c }: { c: ServiceCase }) {
                 )}
               />
               <CompareRow
-                label="預估總金額（測試價格）"
+                label="預估總金額（含稅，測試價格）"
                 plans={c.plans}
                 chosen={chosen}
                 render={(p) => {
@@ -373,7 +373,7 @@ function CompareRow(props: { label: string; plans: Plan[]; chosen?: Plan; render
 function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
   const s = c.selection!;
   const f = planFees(p)!;
-  const critical = criticalConditionsFor(p);
+  const critical = criticalStatus(c).all;
   return (
     <div data-testid="report-chosen">
       <p className="r-lead">
@@ -390,7 +390,7 @@ function ChosenDetail({ c, p }: { c: ServiceCase; p: Plan }) {
           </ul>
         </div>
         <div>
-          <h3>費用明細（測試價格）</h3>
+          <h3>費用明細（含稅，測試價格）</h3>
           <table className="r-fee" data-testid="report-fee">
             <tbody>
               <FeeRows plan={p} testIdPrefix="report-fee" />

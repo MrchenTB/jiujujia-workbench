@@ -18,7 +18,9 @@ import {
   isPlansStale,
   isSelectable,
   markAllTodoDone,
+  markInventoryBlocking,
   needsMissing,
+  taskBlockers,
   planFees,
   planTotals,
   remoteRemedyStatus,
@@ -32,8 +34,8 @@ import {
   saveInventory,
 } from './caseLogic';
 import { buildSeedCases, linInventory, linNeeds } from '../data/seed';
-import { loadCases, saveCases, STORAGE_KEY, type KV } from '../state/store';
-import { AFTERCARE_POLICY, CATALOG, SERVICE_FEES, feeBreakdown } from '../data/pricing';
+import { hasLegacyData, loadCases, saveCases, STORAGE_KEY, type KV } from '../state/store';
+import { AFTERCARE_POLICY, CATALOG, PRICE_DISCLAIMER, PRICE_VERSION, SERVICE_FEES, feeBreakdown } from '../data/pricing';
 import type { AcceptanceCheck, AcceptanceRound, Device, FollowUp, ServiceCase } from './types';
 
 const ALL_CHECKS = Object.fromEntries(SCOPE_CHECKS.map((s) => [s.key, true]));
@@ -160,6 +162,11 @@ describe('P0-01 收費架構（集中管理之測試價格）', () => {
     }
     expect(CATALOG.every((c) => c.kind === 'hardware' || c.kind === 'install')).toBe(true);
     expect(CATALOG.some((c) => /教學|情境調整/.test(c.name))).toBe(false);
+  });
+  it('價格口徑：測試價格為含稅對外顯示價（數字不變）', () => {
+    expect(PRICE_DISCLAIMER).toContain('含稅');
+    expect(PRICE_VERSION).toContain('含稅');
+    expect(SCOPE_CHECKS.find((x) => x.key === 'price')!.text).toContain('含稅');
   });
   it('折抵不超過上限', () => {
     expect(feeBreakdown(1, 0, 0).credit).toBe(Math.min(SERVICE_FEES.diagnosisCreditCap, SERVICE_FEES.diagnosis));
@@ -322,6 +329,39 @@ describe('非標準方案與關鍵條件（P1-03）', () => {
   });
 });
 
+describe('盤點阻擋條件（顧問或技師標記）', () => {
+  const acId = (c: ServiceCase) => c.inventory.devices.find((d) => d.category === '冷氣')!.id;
+  it('顧問標記盤點項目為阻擋條件後，對應工作須經確認才能完成；一般待確認資訊不阻擋', () => {
+    let c = generatePlans(lin());
+    const id = acId(c);
+    expect(() => markInventoryBlocking(c, id, '電源', '', '顧問 A')).toThrow(/阻擋原因/);
+    c = markInventoryBlocking(c, id, '電源', '冷氣插座有焦痕', '示範顧問 A');
+    expect(isPlansStale(c)).toBe(false); // 標記不會讓方案過期
+    c = startBuild(withBaseline(confirmSelection(c, 1, ALL_CHECKS, '林女士')), '技師', '');
+    expect(criticalStatus(c).all.map((k) => k.id)).toEqual([`inv:${id}`]);
+    const locked = c.build.tasks.filter((t) => taskBlockers(c, t).length > 0);
+    expect(locked.some((t) => t.inventoryId === id)).toBe(true); // 對應的盤點確認工作
+    expect(locked.some((t) => t.text.startsWith('情境調整：冷氣'))).toBe(true); // 與該設備相關的調整
+    expect(locked.some((t) => t.text.includes('窗戶尺寸'))).toBe(false); // 一般待確認資訊不阻擋
+    c = markAllTodoDone(c);
+    expect(c.build.tasks.filter((t) => t.state === 'todo').length).toBe(locked.length);
+    expect(() => setTaskState(c, locked[0].id, 'done')).toThrow(/關鍵條件/);
+    expect(completionBlockers(c).join()).toContain('關鍵條件');
+    c = confirmCritical(c, `inv:${id}`, '王電工', '合格電工', '已更換插座');
+    expect(c.build.tasks.every((t) => taskBlockers(c, t).length === 0)).toBe(true);
+  });
+  it('技師在建置中標記阻擋條件，會新增對應工作並阻擋結案', () => {
+    let c = generatePlans(lin());
+    c = markAllTodoDone(startBuild(withBaseline(confirmSelection(c, 1, ALL_CHECKS, '林女士')), '技師', ''));
+    const envId = c.inventory.environment.find((e) => e.label.includes('插座'))!.id;
+    c = markInventoryBlocking(c, envId, '安全', '延長線過載', '示範技師 B');
+    const t = c.build.tasks.find((x) => x.inventoryId === envId)!;
+    expect(t.text).toContain('處理阻擋條件');
+    expect(taskBlockers(c, t).length).toBe(1);
+    expect(completionBlockers(c).join()).toContain('關鍵條件');
+  });
+});
+
 describe('P1-01 雙重驗收：未通過不能結案', () => {
   it('未通過 → 須選原因與後續處理；部分通過亦不可結案；重新驗收通過後才可完成', () => {
     let c = generatePlans(lin());
@@ -414,6 +454,14 @@ describe('本地保存', () => {
     const loaded = loadCases(kv);
     expect(loaded).toEqual(cases);
     expect(loaded.find((c) => c.id === 'LC-2026-0002')!.followUps[0].checkpoint).toBe('D7');
+  });
+  it('偵測到舊版（v1）資料時提醒；關閉提醒後不再顯示', () => {
+    const kv = memory();
+    expect(hasLegacyData(kv)).toBe(false);
+    kv.setItem('jiujujia-workbench/v1', '{}');
+    expect(hasLegacyData(kv)).toBe(true);
+    kv.setItem('jiujujia-workbench/legacy-notice-dismissed', '1');
+    expect(hasLegacyData(kv)).toBe(false);
   });
   it('資料毀損或舊版資料時回到示範資料', () => {
     const kv = memory();

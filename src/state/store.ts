@@ -8,6 +8,10 @@ import { buildSeedCases } from '../data/seed';
 // v2：Phase 3.2 收費架構、建置前紀錄、關鍵條件與結構化回訪（舊版 v1 資料不相容，會回到示範資料）
 export const STORAGE_KEY = 'jiujujia-workbench/v2';
 
+/** 舊版（v1.0）資料的 key：格式不相容，不做資料轉移 */
+export const LEGACY_STORAGE_KEYS = ['jiujujia-workbench/v1'];
+const LEGACY_NOTICE_DISMISSED = 'jiujujia-workbench/legacy-notice-dismissed';
+
 export interface KV {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
@@ -41,6 +45,25 @@ export function saveCases(storage: KV | undefined, cases: ServiceCase[]) {
 }
 
 const storage: KV | undefined = typeof window !== 'undefined' ? window.localStorage : undefined;
+
+/** 是否偵測到不相容的舊版資料（且使用者尚未關閉提醒） */
+export function hasLegacyData(kv: KV | undefined): boolean {
+  try {
+    return !!kv && !kv.getItem(LEGACY_NOTICE_DISMISSED) && LEGACY_STORAGE_KEYS.some((k) => kv.getItem(k) !== null);
+  } catch {
+    return false;
+  }
+}
+export const legacyNotice = {
+  show: () => hasLegacyData(storage),
+  dismiss: () => {
+    try {
+      storage?.setItem(LEGACY_NOTICE_DISMISSED, '1');
+    } catch {
+      /* 忽略 */
+    }
+  },
+};
 
 let cases: ServiceCase[] = loadCases(storage);
 saveCases(storage, cases);

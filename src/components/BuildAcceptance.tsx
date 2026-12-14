@@ -3,6 +3,7 @@ import type {
   AcceptanceCheck,
   Autonomy,
   Baseline,
+  BlockingCategory,
   CheckResult,
   ComfortScore,
   FollowAction,
@@ -11,6 +12,7 @@ import type {
   TaskState,
 } from '../domain/types';
 import {
+  BLOCKING_CONFIRMER,
   FlowError,
   acceptanceOverall,
   completeCase,
@@ -19,6 +21,7 @@ import {
   criticalStatus,
   defaultBaseline,
   markAllTodoDone,
+  markInventoryBlocking,
   nowISO,
   saveBaseline,
   selectedPlan,
@@ -169,6 +172,7 @@ function CriticalPanel({ c }: { c: ServiceCase }) {
       <section className="card section" data-testid="critical-panel">
         <h3>關鍵條件</h3>
         <p className="muted small">此方案未涉及設備相容性、電源、管線或施工等需專業人員先行確認的工作。一般待確認事項由技師到府確認即可。</p>
+        {!closed && <MarkBlocking c={c} />}
       </section>
     );
   }
@@ -188,7 +192,59 @@ function CriticalPanel({ c }: { c: ServiceCase }) {
           <CriticalRow key={k.id} c={c} k={k} closed={closed} />
         ))}
       </ul>
+      {!closed && <MarkBlocking c={c} />}
     </section>
+  );
+}
+
+/** 技師或顧問在現場將盤點項目標記為阻擋條件 */
+function MarkBlocking({ c }: { c: ServiceCase }) {
+  const items = [
+    ...c.inventory.devices.filter((d) => !d.blocking).map((d) => ({ id: d.id, name: `設備：${d.name || d.category}` })),
+    ...c.inventory.environment.filter((e) => !e.blocking).map((e) => ({ id: e.id, name: `環境：${e.label}` })),
+  ];
+  const [itemId, setItemId] = useState(items[0]?.id ?? '');
+  const [category, setCategory] = useState<BlockingCategory>('安全');
+  const [reason, setReason] = useState('');
+  const [by, setBy] = useState('');
+  const marker = by.trim() || c.build.technician || c.consultant;
+  const [err, setErr] = useState('');
+  if (items.length === 0) return null;
+  const selected = items.some((x) => x.id === itemId) ? itemId : items[0].id;
+  return (
+    <div className="mark-blocking" data-testid="mark-blocking">
+      <h4>現場發現關鍵問題？標記為阻擋條件</h4>
+      <p className="muted small">涉及安全、相容性或施工的關鍵問題才需要標記；標記後，相關工作在專業人員確認前不能完成。一般待確認資訊不需標記。</p>
+      <div className="add-line">
+        <select value={selected} onChange={(e) => setItemId(e.target.value)} aria-label="盤點項目" data-testid="mb-item">
+          {items.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.name}
+            </option>
+          ))}
+        </select>
+        <select value={category} onChange={(e) => setCategory(e.target.value as BlockingCategory)} aria-label="類別" data-testid="mb-category">
+          {(Object.keys(BLOCKING_CONFIRMER) as BlockingCategory[]).map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+        <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="阻擋原因" data-testid="mb-reason" />
+        <input value={by} onChange={(e) => setBy(e.target.value)} placeholder={`標記人員（${marker}）`} style={{ maxWidth: 180 }} data-testid="mb-by" />
+        <button
+          className="btn sm"
+          data-testid="mb-submit"
+          onClick={() => {
+            if (run(() => markInventoryBlocking(c, selected, category, reason, marker), '已標記為阻擋條件', setErr)) {
+              setReason('');
+              setErr('');
+            }
+          }}
+        >
+          標記阻擋條件
+        </button>
+      </div>
+      {err && <div className="error">{err}</div>}
+    </div>
   );
 }
 

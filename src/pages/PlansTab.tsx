@@ -330,7 +330,7 @@ function PlanEditor({ plan, onClose, onSave }: { plan: Plan; onClose: () => void
               <th>品項</th>
               <th>類型</th>
               <th>數量</th>
-              <th>單價（測試）</th>
+              <th>單價（含稅測試價）</th>
               <th>小計</th>
               <th />
             </tr>
@@ -406,7 +406,7 @@ function PlanEditor({ plan, onClose, onSave }: { plan: Plan; onClose: () => void
           </select>
           <input
             type="number"
-            placeholder="暫估測試單價"
+            placeholder="暫估含稅測試單價"
             value={cPrice}
             onChange={(e) => setCPrice(e.target.value === '' ? '' : Number(e.target.value))}
             data-testid="custom-price"
@@ -462,7 +462,7 @@ function PlanEditor({ plan, onClose, onSave }: { plan: Plan; onClose: () => void
           {fees && (
             <span className="muted">
               診斷 {formatNTD(fees.diagnosis)}＋建置 {formatNTD(fees.build)}−折抵 {formatNTD(fees.credit)}＋硬體 {formatNTD(fees.hardware)}＋安裝{' '}
-              {formatNTD(fees.install)}＝<strong>{formatNTD(fees.total)}</strong>（測試價格）
+              {formatNTD(fees.install)}＝<strong>{formatNTD(fees.total)}</strong>（含稅，測試價格）
             </span>
           )}
           <button className="btn" onClick={onClose}>

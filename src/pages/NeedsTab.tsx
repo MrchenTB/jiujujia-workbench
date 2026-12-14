@@ -57,7 +57,7 @@ export function NeedsTab({ c }: { c: ServiceCase }) {
 
       {!locked && (
         <Notice kind="info" testId="fee-notice">
-          收費說明（測試價格）：初步需求篩選免費；進入生活診斷與規劃後收取診斷費 {formatNTD(SERVICE_FEES.diagnosis)}，顧客確認方案後另收情境建置服務費，診斷費最多可折抵{' '}
+          收費說明（金額皆含稅，測試價格）：初步需求篩選免費；進入生活診斷與規劃後收取診斷費 {formatNTD(SERVICE_FEES.diagnosis)}，顧客確認方案後另收情境建置服務費，診斷費最多可折抵{' '}
           {formatNTD(SERVICE_FEES.diagnosisCreditCap)}。不需實際收款，原型僅作說明。
         </Notice>
       )}
